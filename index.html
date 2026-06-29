@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Barebone Whiteboard</title>
+    <style>
+        body { margin: 0; display: flex; flex-direction: column; align-items: center; background: #222; color: white; font-family: sans-serif; }
+        canvas { background: white; border: 2px solid #555; cursor: crosshair; margin-top: 20px; }
+        #status { margin-top: 10px; color: #0f0; }
+    </style>
+</head>
+<body>
+    <h2>Live Collaborative Whiteboard</h2>
+    <p id="status">Connecting...</p>
+    <canvas id="canvas" width="800" height="600"></canvas>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const status = document.getElementById('status');
+        
+        // Connect to the barebone backend
+        const ws = new WebSocket('ws://localhost:8080?roomId=test_room_1');
+        let myClientId = '';
+        let isDrawing = false;
+
+        ws.onopen = () => status.innerText = 'Connected! Draw something.';
+        ws.onclose = () => status.innerText = 'Disconnected.';
+
+        ws.onmessage = (event) => {
+            const msg = JSON.parse(event.data);
+
+            if (msg.type === 'init') {
+                myClientId = msg.clientId;
+                // Draw the history
+                msg.history.forEach(line => drawLine(line.x, line.y, line.color));
+            } 
+            else if (msg.type === 'draw') {
+                drawLine(msg.x, msg.y, msg.color);
+            }
+            else if (msg.type === 'clear') {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+            }
+        };
+
+        function drawLine(x, y, color) {
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.arc(x, y, 5, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Send data to backend on mouse move
+        canvas.addEventListener('mousemove', (e) => {
+            if (!isDrawing) return;
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            // Draw locally immediately for smooth feel
+            drawLine(x, y, 'black'); 
+            
+            // Push to server
+            ws.send(JSON.stringify({ type: 'draw', x, y, color: 'black' }));
+        });
+
+        canvas.addEventListener('mousedown', () => isDrawing = true);
+        canvas.addEventListener('mouseup', () => isDrawing = false);
+        canvas.addEventListener('mouseout', () => isDrawing = false);
+    </script>
+</body>
+</html>
